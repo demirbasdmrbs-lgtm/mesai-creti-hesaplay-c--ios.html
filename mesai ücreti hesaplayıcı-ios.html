@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <!-- iOS Ana Ekrana Ekle (Web App) Desteği -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Mesai Hesapla">
+    <title>Fazla Mesai Hesaplayıcı</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        if (window.tailwind) {
+            tailwind.config = {
+                theme: {
+                    extend: {
+                        fontFamily: {
+                            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                        },
+                        colors: {
+                            brand: {
+                                50: '#eef2ff',
+                                100: '#e0e7ff',
+                                500: '#6366f1',
+                                600: '#4f46e5',
+                                700: '#4338ca',
+                                900: '#312e81',
+                            }
+                        }
+                    }
+                }
+            };
+        }
+    </script>
+    <style>
+        /* Kaydırma çubuğu ve iOS Safari uyumluluk iyileştirmeleri */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            opacity: 1;
+        }
+        /* iOS Safari otomatik zoom engelleme ve dokunmatik iyileştirmesi */
+        input, button, label {
+            -webkit-tap-highlight-color: transparent;
+        }
+        @supports (-webkit-touch-callout: none) {
+            input[type="number"], input[type="text"] {
+                font-size: 16px !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col">
+
+    <!-- Bildirim (Toast) Kutusu -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Üst Bilgi Çubuğu (Header) -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="bg-indigo-600 text-white p-2.5 rounded-xl shadow-md shadow-indigo-200">
+                        <i data-lucide="clock" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold text-slate-900 tracking-tight">Fazla Mesai Hesaplayıcı</h1>
+                        <p class="text-xs text-slate-500">5 haftalık kademeli mesai ve hakediş kontrol paneli</p>
+                    </div>
+                </div>
+
+                <!-- Hızlı Aksiyon Butonları -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="loadSampleData()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition cursor-pointer">
+                        <i data-lucide="sparkles" class="w-4 h-4"></i>
+                        Örnek Veri Yükle
+                    </button>
+                    <button onclick="openResetModal()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition cursor-pointer">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        Sıfırla
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Ana İçerik Alanı -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ========================================================= -->
+        <!-- FAZLA MESAİ HESABI (5 HAFTALIK)                           -->
+        <!-- ========================================================= -->
+        <section id="tab-overtime" class="tab-content space-y-6">
+            
+            <!-- Ücret ve Varsayılan Çarpan Ayarları Kartı -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                            5 Haftalık Fazla Mesai Hesaplayıcı
+                        </h2>
+                        <p class="text-sm text-slate-500 mt-1">
+                            Her hafta bağımsız hesaplanır ve sıfırlanır. Özel bir kural girilmezse her haftanın <strong>ilk 5 saati 1.25x</strong>, <strong>5 saati aşan kısmı 1.50x</strong> üzerinden hesaplanır.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Parametre Girişleri ve Otomatik Saatlik Ücret Göstergesi -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-5">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                            Aylık Net/Brüt Maaş (₺)
+                        </label>
+                        <div class="relative">
+                            <input type="text" inputmode="decimal" id="monthly-salary" placeholder="Örn: 45000" oninput="updateOvertimeSettings()"
+                                class="w-full pl-3 pr-9 py-2.5 bg-indigo-50/60 border border-indigo-300 rounded-xl text-slate-900 font-bold focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+                            <span class="absolute right-3 top-2.5 text-indigo-500 font-bold">₺</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-900 text-white rounded-xl p-3 flex flex-col justify-center border border-slate-800 shadow-xs">
+                        <div class="flex items-center justify-between text-[11px] font-medium text-indigo-300">
+                            <span>Hesaplanan Saatlik Ücret</span>
+                            <span class="bg-white/10 px-1.5 py-0.5 rounded text-[10px]">Maaş / 225</span>
+                        </div>
+                        <div id="calculated-hourly-rate-display" class="text-lg font-extrabold text-white mt-0.5">
+                            0,00 ₺
+                        </div>
+                    </div>
+
+                    <!-- Müdahaleye kapalı sabit standart parametreler (Gizli) -->
+                    <input type="hidden" id="threshold-hours" value="5" readonly>
+                    <input type="hidden" id="base-multiplier" value="1.25" readonly>
+                    <input type="hidden" id="extra-multiplier" value="1.50" readonly>
+                </div>
+            </div>
+
+            <!-- 5 Haftalık Giriş Kartları -->
+            <div id="weeks-container" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                <!-- JavaScript ile 1. Hafta - 5. Hafta dinamik olarak oluşturulacak -->
+            </div>
+
+            <!-- Aylık Mesai Genel Özet Bandı -->
+            <div class="bg-gradient-to-r from-slate-900 to-indigo-950 text-white rounded-2xl p-6 shadow-lg">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-6 items-center">
+                    <div>
+                        <div class="text-indigo-300 text-xs font-semibold uppercase tracking-wider">5 Hafta Toplam Süre</div>
+                        <div id="summary-ot-duration" class="text-2xl font-bold mt-1">0 Saat 0 Dakika</div>
+                        <div id="summary-ot-decimal" class="text-xs text-slate-400 mt-0.5">(0.00 ondalık saat)</div>
+                    </div>
+
+                    <div>
+                        <div class="text-indigo-300 text-xs font-semibold uppercase tracking-wider">1.25x Kademe Kazancı</div>
+                        <div id="summary-ot-tier1" class="text-xl font-bold text-amber-300 mt-1">0,00 ₺</div>
+                        <div id="summary-ot-tier1-hours" class="text-xs text-slate-400 mt-0.5">0.00 saat</div>
+                    </div>
+
+                    <div>
+                        <div class="text-indigo-300 text-xs font-semibold uppercase tracking-wider">1.50x / Özel Kademe Kazancı</div>
+                        <div id="summary-ot-tier2" class="text-xl font-bold text-emerald-300 mt-1">0,00 ₺</div>
+                        <div id="summary-ot-tier2-hours" class="text-xs text-slate-400 mt-0.5">0.00 saat</div>
+                    </div>
+
+                    <div class="bg-white/10 rounded-xl p-4 border border-white/10">
+                        <div class="text-indigo-200 text-xs font-semibold uppercase tracking-wider">Toplam Aylık Mesai Hakedişi</div>
+                        <div id="summary-ot-grandtotal" class="text-2xl sm:text-3xl font-extrabold text-white mt-1">0,00 ₺</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Sıfırlama Onay Modalı (alert/confirm yerine özel modal) -->
+    <div id="reset-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+            <div class="flex items-center gap-3 text-rose-600 mb-3">
+                <div class="p-2.5 bg-rose-100 rounded-xl">
+                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                </div>
+                <h3 class="text-lg font-bold text-slate-900">Tüm Verileri Sıfırla</h3>
+            </div>
+            <p class="text-sm text-slate-600 mb-6">
+                Kayıtlı tüm fazla mesai saatleriniz ve ayarlarınız sıfırlanacaktır. Devam etmek istiyor musunuz?
+            </p>
+            <div class="flex justify-end gap-3">
+                <button onclick="closeResetModal()" class="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
+                    Vazgeç
+                </button>
+                <button onclick="confirmResetAll()" class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition cursor-pointer">
+                    Evet, Sıfırla
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // VERİ YAPISI VE DURUM YÖNETİMİ (iOS SAFARİ / LOCALSTORAGE GÜVENLİ)
+        // =========================================================================
+        const STORAGE_KEY = 'kisisel_finans_mesai_v2';
+        let memoryFallbackStorage = null;
+
+        function safeGetItem(key) {
+            try {
+                return window.localStorage.getItem(key);
+            } catch (e) {
+                return memoryFallbackStorage;
+            }
+        }
+
+        function safeSetItem(key, val) {
+            memoryFallbackStorage = val;
+            try {
+                window.localStorage.setItem(key, val);
+            } catch (e) {
+                // iOS Safari özel/yerel dosya modunda bellek içi yedek kullanılır
+            }
+        }
+
+        function parseTrNumber(val) {
+            if (val === null || val === undefined || val === '') return NaN;
+            const normalized = String(val).replace(/\s+/g, '').replace(',', '.');
+            return parseFloat(normalized);
+        }
+
+        const defaultState = {
+            overtime: {
+                monthlySalary: 0,
+                thresholdHours: 5,
+                baseMultiplier: 1.25,
+                extraMultiplier: 1.50,
+                weeks: [
+                    { week: 1, hours: 0, minutes: 0, isSunday: false, sundayHours: 0, sundayMinutes: 0, isHoliday: false, holidayHours: 0, holidayMinutes: 0, useCustom: false, customThreshold: '', customMultiplier: '' },
+                    { week: 2, hours: 0, minutes: 0, isSunday: false, sundayHours: 0, sundayMinutes: 0, isHoliday: false, holidayHours: 0, holidayMinutes: 0, useCustom: false, customThreshold: '', customMultiplier: '' },
+                    { week: 3, hours: 0, minutes: 0, isSunday: false, sundayHours: 0, sundayMinutes: 0, isHoliday: false, holidayHours: 0, holidayMinutes: 0, useCustom: false, customThreshold: '', customMultiplier: '' },
+                    { week: 4, hours: 0, minutes: 0, isSunday: false, sundayHours: 0, sundayMinutes: 0, isHoliday: false, holidayHours: 0, holidayMinutes: 0, useCustom: false, customThreshold: '', customMultiplier: '' },
+                    { week: 5, hours: 0, minutes: 0, isSunday: false, sundayHours: 0, sundayMinutes: 0, isHoliday: false, holidayHours: 0, holidayMinutes: 0, useCustom: false, customThreshold: '', customMultiplier: '' }
+                ]
+            }
+        };
+
+        function loadState() {
+            try {
+                const raw = safeGetItem(STORAGE_KEY);
+                if (!raw) return JSON.parse(JSON.stringify(defaultState));
+                const parsed = JSON.parse(raw);
+                const mergedWeeks = defaultState.overtime.weeks.map((defW, i) => {
+                    const savedW = (parsed.overtime && parsed.overtime.weeks && parsed.overtime.weeks[i]) || {};
+                    return {
+                        ...defW,
+                        ...savedW,
+                        isSunday: Boolean(savedW.isSunday),
+                        isHoliday: Boolean(savedW.isHoliday),
+                        useCustom: Boolean(savedW.useCustom || savedW.customMultiplier || savedW.customThreshold)
+                    };
+                });
+
+                return {
+                    overtime: {
+                        ...defaultState.overtime,
+                        ...(parsed.overtime || {}),
+                        weeks: mergedWeeks
+                    }
+                };
+            } catch (err) {
+                console.error('Veri yükleme hatası:', err);
+                return JSON.parse(JSON.stringify(defaultState));
+            }
+        }
+
+        function saveState() {
+            try {
+                safeSetItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (err) {
+                console.error('Veri kaydetme hatası:', err);
+            }
+        }
+
+        let appState = loadState();
+
+        // =========================================================================
+        // YARDIMCI FONKSİYONLAR
+        // =========================================================================
+        function formatCurrency(amount) {
+            const num = Number(amount) || 0;
+            return new Intl.NumberFormat('tr-TR', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            }).format(num) + ' ₺';
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                info: 'bg-indigo-600 text-white',
+                warning: 'bg-amber-600 text-white',
+                error: 'bg-rose-600 text-white'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `${colors[type] || colors.success} px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 transform transition-all duration-300 translate-y-2 opacity-0 pointer-events-auto`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function openResetModal() {
+            const modal = document.getElementById('reset-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeResetModal() {
+            const modal = document.getElementById('reset-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function confirmResetAll() {
+            appState = JSON.parse(JSON.stringify(defaultState));
+            saveState();
+            closeResetModal();
+            initAppUI();
+            showToast('Tüm veriler sıfırlandı.', 'info');
+        }
+
+        // =========================================================================
+        // FAZLA MESAİ HESAPLAMA MANTIĞI (5 HAFTALIK)
+        // =========================================================================
+        function getComputedHourlyRate() {
+            const salary = Number(appState.overtime.monthlySalary) || 0;
+            return salary / 225;
+        }
+
+        function calculateSingleWeek(weekData) {
+            const hourlyRate = getComputedHourlyRate();
+            const defaultThreshold = 5;
+            const baseMult = 1.25;
+            const extraMult = 1.50;
+
+            const regHours = Math.max(0, Number(weekData.hours) || 0);
+            const regMinutes = Math.min(59, Math.max(0, Number(weekData.minutes) || 0));
+            const regularDecimalHours = regHours + (regMinutes / 60);
+
+            const sunHours = weekData.isSunday ? Math.max(0, Number(weekData.sundayHours) || 0) : 0;
+            const sunMinutes = weekData.isSunday ? Math.min(59, Math.max(0, Number(weekData.sundayMinutes) || 0)) : 0;
+            const sundayDecimalHours = sunHours + (sunMinutes / 60);
+
+            const holHours = weekData.isHoliday ? Math.max(0, Number(weekData.holidayHours) || 0) : 0;
+            const holMinutes = weekData.isHoliday ? Math.min(59, Math.max(0, Number(weekData.holidayMinutes) || 0)) : 0;
+            const holidayDecimalHours = holHours + (holMinutes / 60);
+
+            const decimalHours = regularDecimalHours + sundayDecimalHours + holidayDecimalHours;
+
+            let tier1Hours = 0;
+            let tier2Hours = 0;
+            let tier1Pay = 0;
+            let tier2Pay = 0;
+            let descParts = [];
+
+            if (regularDecimalHours > 0) {
+                if (weekData.useCustom) {
+                    const customMult = parseTrNumber(weekData.customMultiplier);
+                    const hasCustomMult = !isNaN(customMult) && customMult > 0;
+                    const rawCustomThresh = weekData.customThreshold;
+                    const parsedCustomThresh = parseTrNumber(rawCustomThresh);
+                    const hasCustomThresh = rawCustomThresh !== '' && rawCustomThresh !== null && !isNaN(parsedCustomThresh) && parsedCustomThresh >= 0;
+
+                    if (hasCustomMult) {
+                        tier2Hours += regularDecimalHours;
+                        tier2Pay += regularDecimalHours * hourlyRate * customMult;
+                        descParts.push(`Özel (${customMult.toFixed(2)}x)`);
+                    } else {
+                        const activeThreshold = hasCustomThresh ? parsedCustomThresh : defaultThreshold;
+                        const t1 = Math.min(regularDecimalHours, activeThreshold);
+                        const t2 = Math.max(0, regularDecimalHours - activeThreshold);
+                        tier1Hours += t1;
+                        tier2Hours += t2;
+                        tier1Pay += t1 * hourlyRate * baseMult;
+                        tier2Pay += t2 * hourlyRate * extraMult;
+                        if (t2 > 0) {
+                            descParts.push(`${t1.toFixed(2)}s×1.25 + ${t2.toFixed(2)}s×1.50`);
+                        } else {
+                            descParts.push(`${t1.toFixed(2)}s×1.25`);
+                        }
+                    }
+                } else {
+                    const t1 = Math.min(regularDecimalHours, defaultThreshold);
+                    const t2 = Math.max(0, regularDecimalHours - defaultThreshold);
+                    tier1Hours += t1;
+                    tier2Hours += t2;
+                    tier1Pay += t1 * hourlyRate * baseMult;
+                    tier2Pay += t2 * hourlyRate * extraMult;
+                    if (t2 > 0) {
+                        descParts.push(`${t1.toFixed(2)}s×1.25 + ${t2.toFixed(2)}s×1.50`);
+                    } else {
+                        descParts.push(`${t1.toFixed(2)}s×1.25`);
+                    }
+                }
+            }
+
+            if (sundayDecimalHours > 0) {
+                tier2Hours += sundayDecimalHours;
+                tier2Pay += sundayDecimalHours * hourlyRate * 1.50;
+                descParts.push(`Pazar: ${sundayDecimalHours.toFixed(2)}s×1.50`);
+            }
+
+            if (holidayDecimalHours > 0) {
+                tier2Hours += holidayDecimalHours;
+                tier2Pay += holidayDecimalHours * hourlyRate * 2.00;
+                descParts.push(`Bayram: ${holidayDecimalHours.toFixed(2)}s×2.00`);
+            }
+
+            const modeLabel = descParts.length > 0
+                ? descParts.join(' | ')
+                : (weekData.isHoliday ? 'Bayram Modu (2.00x)' : (weekData.isSunday ? 'Pazar Modu (1.50x)' : (weekData.useCustom ? 'Özel Hafta Kuralı' : 'Standart Kademe')));
+
+            return {
+                decimalHours,
+                tier1Hours,
+                tier2Hours,
+                tier1Pay,
+                tier2Pay,
+                totalPay: tier1Pay + tier2Pay,
+                modeLabel
+            };
+        }
+
+        function getOvertimeTotals() {
+            let totalMinutesAll = 0;
+            let totalTier1Hours = 0;
+            let totalTier2Hours = 0;
+            let totalTier1Pay = 0;
+            let totalTier2Pay = 0;
+
+            appState.overtime.weeks.forEach(w => {
+                const regMins = (Math.max(0, Number(w.hours) || 0) * 60) + Math.min(59, Math.max(0, Number(w.minutes) || 0));
+                const sunMins = w.isSunday ? ((Math.max(0, Number(w.sundayHours) || 0) * 60) + Math.min(59, Math.max(0, Number(w.sundayMinutes) || 0))) : 0;
+                const holMins = w.isHoliday ? ((Math.max(0, Number(w.holidayHours) || 0) * 60) + Math.min(59, Math.max(0, Number(w.holidayMinutes) || 0))) : 0;
+                totalMinutesAll += regMins + sunMins + holMins;
+
+                const res = calculateSingleWeek(w);
+                totalTier1Hours += res.tier1Hours;
+                totalTier2Hours += res.tier2Hours;
+                totalTier1Pay += res.tier1Pay;
+                totalTier2Pay += res.tier2Pay;
+            });
+
+            const wholeHours = Math.floor(totalMinutesAll / 60);
+            const remMinutes = totalMinutesAll % 60;
+            const totalDecimal = totalMinutesAll / 60;
+            const grandTotalPay = totalTier1Pay + totalTier2Pay;
+
+            return {
+                wholeHours,
+                remMinutes,
+                totalDecimal,
+                totalTier1Hours,
+                totalTier2Hours,
+                totalTier1Pay,
+                totalTier2Pay,
+                grandTotalPay
+            };
+        }
+
+        function getWeekBadgeInfo(weekObj) {
+            const tags = [];
+            if (weekObj.isSunday) tags.push('Pazar 1.50x');
+            if (weekObj.isHoliday) tags.push('Bayram 2.00x');
+            if (weekObj.useCustom) {
+                const mult = parseTrNumber(weekObj.customMultiplier);
+                if (!isNaN(mult) && mult > 0) {
+                    tags.push(`Özel: ${mult}x`);
+                } else if (weekObj.customThreshold !== '' && weekObj.customThreshold !== null) {
+                    tags.push(`İlk ${weekObj.customThreshold}s 1.25x`);
+                } else {
+                    tags.push('Özel Mod');
+                }
+            }
+
+            if (tags.length > 0) {
+                return {
+                    text: tags.join(' • '),
+                    className: 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800'
+                };
+            }
+            return {
+                text: 'Standart (1.25x / 1.50x)',
+                className: 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600'
+            };
+        }
+
+        function renderWeeksUI() {
+            const container = document.getElementById('weeks-container');
+            if (!container) return;
+            container.innerHTML = '';
+
+            appState.overtime.weeks.forEach((weekObj, idx) => {
+                const calc = calculateSingleWeek(weekObj);
+                const badge = getWeekBadgeInfo(weekObj);
+                const isCustom = Boolean(weekObj.useCustom);
+                const isSunday = Boolean(weekObj.isSunday);
+                const isHoliday = Boolean(weekObj.isHoliday);
+                const hasSpecial = isCustom || isSunday || isHoliday;
+
+                const card = document.createElement('div');
+                card.id = `week-card-${idx}`;
+                card.className = `bg-white rounded-2xl border ${hasSpecial ? 'border-amber-300 ring-1 ring-amber-200/60' : 'border-slate-200'} p-5 shadow-xs flex flex-col justify-between transition`;
+
+                card.innerHTML = `
+                    <div>
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-700 font-bold text-sm flex items-center justify-center">
+                                    ${weekObj.week}
+                                </span>
+                                <div>
+                                    <h3 class="text-sm font-bold text-slate-900">${weekObj.week}. Hafta Mesaisi</h3>
+                                    <p class="text-[11px] text-slate-400">Haftalık bağımsız kademe</p>
+                                </div>
+                            </div>
+                            <span id="week-badge-${idx}" class="${badge.className}">
+                                ${badge.text}
+                            </span>
+                        </div>
+
+                        <!-- Saat ve Dakika Girişleri -->
+                        <div class="grid grid-cols-2 gap-3 mb-3">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Saat</label>
+                                <div class="relative">
+                                    <input type="text" inputmode="numeric" pattern="[0-9]*" value="${weekObj.hours || ''}" placeholder="0"
+                                        oninput="handleWeekInput(${idx}, 'hours', this.value)"
+                                        class="w-full pl-3 pr-9 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-semibold focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">
+                                    <span class="absolute right-2.5 top-2 text-xs text-slate-400">sa</span>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Dakika</label>
+                                <div class="relative">
+                                    <input type="text" inputmode="numeric" pattern="[0-9]*" value="${weekObj.minutes || ''}" placeholder="0"
+                                        oninput="handleWeekInput(${idx}, 'minutes', this.value)"
+                                        class="w-full pl-3 pr-9 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-semibold focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">
+                                    <span class="absolute right-2.5 top-2 text-xs text-slate-400">dk</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Özel Durum Onay Kutuları (Checkbox) -->
+                        <div class="mt-2 pt-2.5 border-t border-slate-100 flex flex-col gap-2.5">
+                            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                                <label class="inline-flex items-center gap-2 py-1 cursor-pointer select-none">
+                                    <input type="checkbox" ${isSunday ? 'checked' : ''}
+                                        onchange="toggleWeekSunday(${idx}, this.checked)"
+                                        class="w-5 h-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer">
+                                    <span class="text-xs font-medium text-slate-700">Pazar mesaisi</span>
+                                </label>
+
+                                <label class="inline-flex items-center gap-2 py-1 cursor-pointer select-none">
+                                    <input type="checkbox" ${isHoliday ? 'checked' : ''}
+                                        onchange="toggleWeekHoliday(${idx}, this.checked)"
+                                        class="w-5 h-5 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer">
+                                    <span class="text-xs font-medium text-slate-700">Bayram mesaisi</span>
+                                </label>
+                            </div>
+
+                            <label class="inline-flex items-center gap-2 py-1 cursor-pointer select-none">
+                                <input type="checkbox" ${isCustom ? 'checked' : ''}
+                                    onchange="toggleWeekCustom(${idx}, this.checked)"
+                                    class="w-5 h-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                                <span class="text-xs font-medium text-slate-700">Bu hafta için özel kural / çarpan gir</span>
+                            </label>
+                        </div>
+
+                        <!-- Pazar Mesaisi İşaretlenince Açılan Saat/Dakika Kutusu (Direkt 1.50x) -->
+                        <div id="week-sunday-panel-${idx}" class="${isSunday ? 'grid' : 'hidden'} grid-cols-2 gap-3 mt-3 p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl">
+                            <div class="col-span-2 flex items-center justify-between text-[10px] font-bold text-emerald-900 uppercase">
+                                <span>Pazar Mesaisi Süresi</span>
+                                <span class="bg-emerald-200/70 text-emerald-900 px-1.5 py-0.5 rounded">Direkt 1.50x</span>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-emerald-900 uppercase mb-1">Saat</label>
+                                <div class="relative">
+                                    <input type="text" inputmode="numeric" pattern="[0-9]*" value="${weekObj.sundayHours || ''}" placeholder="0"
+                                        oninput="handleWeekInput(${idx}, 'sundayHours', this.value)"
+                                        class="w-full pl-2.5 pr-7 py-1.5 bg-white border border-emerald-300 rounded-lg text-xs text-slate-900 font-semibold focus:ring-2 focus:ring-emerald-500 outline-none">
+                                    <span class="absolute right-2 top-2 text-[11px] text-emerald-700 font-medium">sa</span>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-emerald-900 uppercase mb-1">Dakika</label>
+                                <div class="relative">
+                                    <input type="text" inputmode="numeric" pattern="[0-9]*" value="${weekObj.sundayMinutes || ''}" placeholder="0"
+                                        oninput="handleWeekInput(${idx}, 'sundayMinutes', this.value)"
+                                        class="w-full pl-2.5 pr-7 py-1.5 bg-white border border-emerald-300 rounded-lg text-xs text-slate-900 font-semibold focus:ring-2 focus:ring-emerald-500 outline-none">
+                                    <span class="absolute right-2 top-2 text-[11px] text-emerald-700 font-medium">dk</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Bayram Mesaisi İşaretlenince Açılan Saat/Dakika Kutusu (Direkt 2.00x) -->
+                        <div id="week-holiday-panel-${idx}" class="${isHoliday ? 'grid' : 'hidden'} grid-cols-2 gap-3 mt-3 p-3 bg-rose-50/80 border border-rose-200 rounded-xl">
+                            <div class="col-span-2 flex items-center justify-between text-[10px] font-bold text-rose-900 uppercase">
+                                <span>Bayram Mesaisi Süresi</span>
+                                <span class="bg-rose-200/70 text-rose-900 px-1.5 py-0.5 rounded">Direkt 2.00x</span>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-rose-900 uppercase mb-1">Saat</label>
+                                <div class="relative">
+                                    <input type="text" inputmode="numeric" pattern="[0-9]*" value="${weekObj.holidayHours || ''}" placeholder="0"
+                                        oninput="handleWeekInput(${idx}, 'holidayHours', this.value)"
+                                        class="w-full pl-2.5 pr-7 py-1.5 bg-white border border-rose-300 rounded-lg text-xs text-slate-900 font-semibold focus:ring-2 focus:ring-rose-500 outline-none">
+                                    <span class="absolute right-2 top-2 text-[11px] text-rose-700 font-medium">sa</span>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-rose-900 uppercase mb-1">Dakika</label>
+                                <div class="relative">
+                                    <input type="text" inputmode="numeric" pattern="[0-9]*" value="${weekObj.holidayMinutes || ''}" placeholder="0"
+                                        oninput="handleWeekInput(${idx}, 'holidayMinutes', this.value)"
+                                        class="w-full pl-2.5 pr-7 py-1.5 bg-white border border-rose-300 rounded-lg text-xs text-slate-900 font-semibold focus:ring-2 focus:ring-rose-500 outline-none">
+                                    <span class="absolute right-2 top-2 text-[11px] text-rose-700 font-medium">dk</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Onay Kutusu İşaretlenince Açılan Özel Ayar Kutusu -->
+                        <div id="week-custom-panel-${idx}" class="${isCustom ? 'grid' : 'hidden'} grid-cols-2 gap-3 mt-3 p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl">
+                            <div>
+                                <label class="block text-[10px] font-bold text-amber-900 uppercase mb-1">
+                                    1.25x Olacak Saat
+                                </label>
+                                <div class="relative">
+                                    <input type="text" inputmode="decimal" value="${weekObj.customThreshold !== undefined ? weekObj.customThreshold : ''}" placeholder="Örn: 3"
+                                        oninput="handleWeekInput(${idx}, 'customThreshold', this.value)"
+                                        class="w-full pl-2.5 pr-7 py-1.5 bg-white border border-amber-300 rounded-lg text-xs text-slate-900 font-semibold focus:ring-2 focus:ring-amber-500 outline-none">
+                                    <span class="absolute right-2 top-2 text-[11px] text-amber-700 font-medium">sa</span>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-[10px] font-bold text-amber-900 uppercase mb-1">
+                                    Özel Çarpan (Opsiyonel)
+                                </label>
+                                <div class="relative">
+                                    <input type="text" inputmode="decimal" value="${weekObj.customMultiplier || ''}" placeholder="Örn: 2.0"
+                                        oninput="handleWeekInput(${idx}, 'customMultiplier', this.value)"
+                                        class="w-full pl-2.5 pr-6 py-1.5 bg-white border border-amber-300 rounded-lg text-xs text-slate-900 font-semibold focus:ring-2 focus:ring-amber-500 outline-none">
+                                    <span class="absolute right-2 top-2 text-[11px] text-amber-700 font-bold">x</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Haftalık Alt Hesap Özeti -->
+                    <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                        <div id="week-desc-${idx}" class="text-xs text-slate-500 truncate pr-2">
+                            ${calc.modeLabel}
+                        </div>
+                        <div id="week-pay-${idx}" class="text-base font-extrabold text-indigo-600 shrink-0">
+                            ${formatCurrency(calc.totalPay)}
+                        </div>
+                    </div>
+                `;
+
+                container.appendChild(card);
+            });
+
+            updateOvertimeSummary();
+        }
+
+        function updateWeekCardHighlight(weekIndex) {
+            const weekObj = appState.overtime.weeks[weekIndex];
+            const card = document.getElementById(`week-card-${weekIndex}`);
+            if (!weekObj || !card) return;
+            const hasSpecial = Boolean(weekObj.useCustom || weekObj.isSunday || weekObj.isHoliday);
+            if (hasSpecial) {
+                card.classList.remove('border-slate-200');
+                card.classList.add('border-amber-300', 'ring-1', 'ring-amber-200/60');
+            } else {
+                card.classList.add('border-slate-200');
+                card.classList.remove('border-amber-300', 'ring-1', 'ring-amber-200/60');
+            }
+        }
+
+        function toggleWeekSunday(weekIndex, isChecked) {
+            const weekObj = appState.overtime.weeks[weekIndex];
+            if (!weekObj) return;
+            weekObj.isSunday = Boolean(isChecked);
+            saveState();
+
+            const panel = document.getElementById(`week-sunday-panel-${weekIndex}`);
+            if (panel) {
+                if (weekObj.isSunday) {
+                    panel.classList.remove('hidden');
+                    panel.classList.add('grid');
+                } else {
+                    panel.classList.add('hidden');
+                    panel.classList.remove('grid');
+                }
+            }
+
+            updateWeekCardHighlight(weekIndex);
+            refreshWeekCardCalculation(weekIndex);
+            updateOvertimeSummary();
+        }
+
+        function toggleWeekHoliday(weekIndex, isChecked) {
+            const weekObj = appState.overtime.weeks[weekIndex];
+            if (!weekObj) return;
+            weekObj.isHoliday = Boolean(isChecked);
+            saveState();
+
+            const panel = document.getElementById(`week-holiday-panel-${weekIndex}`);
+            if (panel) {
+                if (weekObj.isHoliday) {
+                    panel.classList.remove('hidden');
+                    panel.classList.add('grid');
+                } else {
+                    panel.classList.add('hidden');
+                    panel.classList.remove('grid');
+                }
+            }
+
+            updateWeekCardHighlight(weekIndex);
+            refreshWeekCardCalculation(weekIndex);
+            updateOvertimeSummary();
+        }
+
+        function toggleWeekCustom(weekIndex, isChecked) {
+            const weekObj = appState.overtime.weeks[weekIndex];
+            if (!weekObj) return;
+            weekObj.useCustom = Boolean(isChecked);
+            saveState();
+
+            const panel = document.getElementById(`week-custom-panel-${weekIndex}`);
+            if (panel) {
+                if (weekObj.useCustom) {
+                    panel.classList.remove('hidden');
+                    panel.classList.add('grid');
+                } else {
+                    panel.classList.add('hidden');
+                    panel.classList.remove('grid');
+                }
+            }
+
+            updateWeekCardHighlight(weekIndex);
+            refreshWeekCardCalculation(weekIndex);
+            updateOvertimeSummary();
+        }
+
+        function handleWeekInput(weekIndex, field, value) {
+            const weekObj = appState.overtime.weeks[weekIndex];
+            if (!weekObj) return;
+
+            if (field === 'hours') {
+                weekObj.hours = value === '' ? 0 : Math.max(0, parseInt(value, 10) || 0);
+            } else if (field === 'minutes') {
+                let mins = value === '' ? 0 : Math.max(0, parseInt(value, 10) || 0);
+                if (mins > 59) mins = 59;
+                weekObj.minutes = mins;
+            } else if (field === 'sundayHours') {
+                weekObj.sundayHours = value === '' ? 0 : Math.max(0, parseInt(value, 10) || 0);
+            } else if (field === 'sundayMinutes') {
+                let mins = value === '' ? 0 : Math.max(0, parseInt(value, 10) || 0);
+                if (mins > 59) mins = 59;
+                weekObj.sundayMinutes = mins;
+            } else if (field === 'holidayHours') {
+                weekObj.holidayHours = value === '' ? 0 : Math.max(0, parseInt(value, 10) || 0);
+            } else if (field === 'holidayMinutes') {
+                let mins = value === '' ? 0 : Math.max(0, parseInt(value, 10) || 0);
+                if (mins > 59) mins = 59;
+                weekObj.holidayMinutes = mins;
+            } else if (field === 'customMultiplier') {
+                weekObj.customMultiplier = value;
+            } else if (field === 'customThreshold') {
+                weekObj.customThreshold = value;
+            }
+
+            saveState();
+            refreshWeekCardCalculation(weekIndex);
+            updateOvertimeSummary();
+        }
+
+        function refreshWeekCardCalculation(weekIndex) {
+            const weekObj = appState.overtime.weeks[weekIndex];
+            if (!weekObj) return;
+            const calc = calculateSingleWeek(weekObj);
+            const badge = getWeekBadgeInfo(weekObj);
+
+            const badgeEl = document.getElementById(`week-badge-${weekIndex}`);
+            const descEl = document.getElementById(`week-desc-${weekIndex}`);
+            const payEl = document.getElementById(`week-pay-${weekIndex}`);
+
+            if (badgeEl) {
+                badgeEl.textContent = badge.text;
+                badgeEl.className = badge.className;
+            }
+            if (descEl) descEl.textContent = calc.modeLabel;
+            if (payEl) payEl.textContent = formatCurrency(calc.totalPay);
+        }
+
+        function updateOvertimeSummary() {
+            const totals = getOvertimeTotals();
+            document.getElementById('summary-ot-duration').textContent = `${totals.wholeHours} Saat ${totals.remMinutes} Dakika`;
+            document.getElementById('summary-ot-decimal').textContent = `(${totals.totalDecimal.toFixed(2)} ondalık saat)`;
+            document.getElementById('summary-ot-tier1').textContent = formatCurrency(totals.totalTier1Pay);
+            document.getElementById('summary-ot-tier1-hours').textContent = `${totals.totalTier1Hours.toFixed(2)} saat`;
+            document.getElementById('summary-ot-tier2').textContent = formatCurrency(totals.totalTier2Pay);
+            document.getElementById('summary-ot-tier2-hours').textContent = `${totals.totalTier2Hours.toFixed(2)} saat`;
+            document.getElementById('summary-ot-grandtotal').textContent = formatCurrency(totals.grandTotalPay);
+        }
+
+        function updateOvertimeSettings() {
+            const salaryVal = parseTrNumber(document.getElementById('monthly-salary').value);
+
+            appState.overtime.monthlySalary = isNaN(salaryVal) ? 0 : Math.max(0, salaryVal);
+            appState.overtime.thresholdHours = 5;
+            appState.overtime.baseMultiplier = 1.25;
+            appState.overtime.extraMultiplier = 1.50;
+
+            const rateDisplay = document.getElementById('calculated-hourly-rate-display');
+            if (rateDisplay) {
+                rateDisplay.textContent = formatCurrency(getComputedHourlyRate());
+            }
+
+            saveState();
+            for (let i = 0; i < 5; i++) {
+                refreshWeekCardCalculation(i);
+            }
+            updateOvertimeSummary();
+        }
+
+        // =========================================================================
+        // ÖRNEK VERİ YÜKLEME
+        // =========================================================================
+        function loadSampleData() {
+            appState = {
+                overtime: {
+                    monthlySalary: 45000,
+                    thresholdHours: 5,
+                    baseMultiplier: 1.25,
+                    extraMultiplier: 1.50,
+                    weeks: [
+                        { week: 1, hours: 7, minutes: 30, isSunday: false, sundayHours: 0, sundayMinutes: 0, isHoliday: false, holidayHours: 0, holidayMinutes: 0, useCustom: false, customThreshold: '', customMultiplier: '' },
+                        { week: 2, hours: 4, minutes: 0, isSunday: false, sundayHours: 0, sundayMinutes: 0, isHoliday: false, holidayHours: 0, holidayMinutes: 0, useCustom: false, customThreshold: '', customMultiplier: '' },
+                        { week: 3, hours: 6, minutes: 0, isSunday: true, sundayHours: 4, sundayMinutes: 0, isHoliday: false, holidayHours: 0, holidayMinutes: 0, useCustom: false, customThreshold: '', customMultiplier: '' },
+                        { week: 4, hours: 8, minutes: 15, isSunday: false, sundayHours: 0, sundayMinutes: 0, isHoliday: false, holidayHours: 0, holidayMinutes: 0, useCustom: true, customThreshold: '3', customMultiplier: '' },
+                        { week: 5, hours: 3, minutes: 30, isSunday: false, sundayHours: 0, sundayMinutes: 0, isHoliday: true, holidayHours: 5, holidayMinutes: 0, useCustom: false, customThreshold: '', customMultiplier: '' }
+                    ]
+                }
+            };
+
+            saveState();
+            initAppUI();
+            showToast('Örnek 5 haftalık mesai verileri yüklendi!', 'success');
+        }
+
+        // =========================================================================
+        // UYGULAMA BAŞLATMA
+        // =========================================================================
+        function initAppUI() {
+            document.getElementById('monthly-salary').value = appState.overtime.monthlySalary || '';
+            document.getElementById('threshold-hours').value = appState.overtime.thresholdHours || 5;
+            document.getElementById('base-multiplier').value = appState.overtime.baseMultiplier || 1.25;
+            document.getElementById('extra-multiplier').value = appState.overtime.extraMultiplier || 1.50;
+
+            const rateDisplay = document.getElementById('calculated-hourly-rate-display');
+            if (rateDisplay) {
+                rateDisplay.textContent = formatCurrency(getComputedHourlyRate());
+            }
+
+            renderWeeksUI();
+            if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                window.lucide.createIcons();
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initAppUI);
+        } else {
+            initAppUI();
+        }
+    </script>
+</body>
+</html>
